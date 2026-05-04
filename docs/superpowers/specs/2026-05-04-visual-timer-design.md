@@ -64,11 +64,12 @@ A general user who appreciates well-crafted visual experiences and wants a calm,
 
 ### Gallery rotation behavior
 
-- One card at a time across the visible viewport plays its full lifecycle: `idle → countdown (compressed 0→1 over ~6s) → finish → overtime ramp (~2s) → reset → idle`. Total ~8s per card.
-- Cards with no overtime usage simply dwell briefly on the finish state instead.
-- A `GalleryRotationCubit` tracks the currently-playing visible index. When a card completes its cycle, the cubit advances. Cards subscribe and only play when their index matches.
-- "Visible" = card has ≥50% viewport intersection (via `VisibilityDetector` or equivalent). Cards report visibility changes to the cubit, which maintains an ordered list of currently-visible indices.
-- The currently-playing card receives **no visual emphasis** — the animation alone is the signal.
+- **All visible cards remain in `prestart_idle`** — their idle animation loops naturally; cards are never visually frozen.
+- **Exactly one card at a time** runs the full preview cycle: `prestart_idle → countdown (compressed 0→1 over ~6s) → finish → overtime ramp (~2s) → reset → prestart_idle`. Total ~8s per card.
+- Cards with no `overtime` state simply dwell briefly on `finish` before `reset`.
+- A `GalleryRotationCubit` tracks the currently-previewing visible card. When the active card completes its cycle, the cubit advances to the next visible card.
+- "Visible" = card has ≥50% viewport intersection (via `VisibilityDetector` or equivalent). Cards report visibility changes to the cubit, which maintains an ordered list of currently-visible indices (top-to-bottom, left-to-right).
+- The currently-previewing card receives **no visual emphasis** — the animation alone is the signal.
 
 ## Architecture
 
@@ -121,16 +122,36 @@ A fresh `TimerBloc` is created in the timer route's `BlocProvider` and disposed 
 
 ## Rive state-machine contract
 
-All `.riv` files in the catalog **must** expose a state machine named `"Timer"` with these inputs:
+All `.riv` files in the catalog **must** expose a state machine named `"Timer"` whose internal states and inputs conform to this template. The template is the load-bearing interface — every timer is authored to it; Flutter code drives it; tests verify it.
 
-| Input      | Type    | Meaning                                                               |
-|------------|---------|-----------------------------------------------------------------------|
-| `progress` | Number  | 0.0 → 1.0 during countdown; clamps at 1.0 after finish.               |
-| `overtime` | Number  | Seconds since `finish` fired (0 before). Drives open-ended post-finish animation. |
-| `finish`   | Trigger | Fired exactly once at the zero crossing.                              |
-| `reset`    | Trigger | Returns the state machine to idle.                                    |
+### Required named states (inside the .riv file)
 
-Conceptual states inside the Rive file (author-defined transitions): `idle` (default), `countdown` (driven by `progress`), `finish` (entered on `finish` trigger), `overtime` (open-ended; driven by `overtime`; optional). Authors who don't want overrun behavior can ignore `overtime` and stay on the finish state until `reset`.
+| State           | Purpose                                                                                       |
+|-----------------|-----------------------------------------------------------------------------------------------|
+| `prestart_idle` | Default entry state. Looping idle animation shown before the user starts the timer.          |
+| `countdown`     | Active countdown. The `progress` input drives the visible animation 0.0 → 1.0.               |
+| `pause_idle`    | Looping pause animation, distinct from `prestart_idle`. Entered when `paused` becomes true.  |
+| `finish`        | Entered exactly once when the `finish` trigger fires. Plays the finish animation.            |
+| `overtime`      | Optional. Open-ended post-finish animation, driven by the `overtime` input. Authors who do not want overrun behavior may omit this state and let the state machine dwell in `finish` until `reset`. |
+
+### Required transitions
+
+- `prestart_idle → countdown` when `progress` rises above 0.0
+- `countdown → pause_idle` when `paused` becomes true
+- `pause_idle → countdown` when `paused` becomes false
+- `countdown → finish` on `finish` trigger
+- `finish → overtime` automatically on finish-anim completion (or driven by `overtime` rising above 0)
+- Any state `→ prestart_idle` on `reset` trigger
+
+### Inputs
+
+| Input      | Type    | Meaning                                                                                            |
+|------------|---------|----------------------------------------------------------------------------------------------------|
+| `progress` | Number  | 0.0 → 1.0 during countdown; clamps at 1.0 after finish.                                            |
+| `overtime` | Number  | Seconds since `finish` fired (0 before). Drives the open-ended post-finish animation if present.   |
+| `paused`   | Boolean | `true` while paused, `false` otherwise. Drives `countdown ↔ pause_idle` transitions.                |
+| `finish`   | Trigger | Fired exactly once at the zero crossing.                                                           |
+| `reset`    | Trigger | Returns the state machine to `prestart_idle`.                                                      |
 
 Constants live in `lib/core/rive_contract.dart`:
 
@@ -138,6 +159,7 @@ Constants live in `lib/core/rive_contract.dart`:
 const kStateMachineName = 'Timer';
 const kInputProgress    = 'progress';
 const kInputOvertime    = 'overtime';
+const kInputPaused      = 'paused';
 const kTriggerFinish    = 'finish';
 const kTriggerReset     = 'reset';
 ```
