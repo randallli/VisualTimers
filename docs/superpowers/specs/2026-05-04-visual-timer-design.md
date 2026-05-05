@@ -164,6 +164,13 @@ lib/
 - **`GalleryRotationCubit`** — owns "which visible card is currently previewing". UI orchestration only; no business logic.
 - **`SettingsCubit`** — exposes `soundEnabled`; calls `SettingsRepository`.
 
+### Design notes on BLoC and SOLID trade-offs
+
+- **Side-effects as a separate stream, not as state.** `FinishReached` is a one-shot event, not a durable fact about the timer. Modeling it as a `TimerState` variant would force every rebuild to re-decide whether the trigger had "already fired"; modeling it as a status flag would leak transient concerns into the state shape. We deliberately depart from the strict BLoC "state is the single source of truth" stance and expose a `Stream<TimerSideEffect>` from `TimerBloc`. Listeners (`RiveTimerView`, `TimerScreen`) consume it the same way they would consume a `BlocListener` — but the stream guarantees one-shot delivery without state-driven dedupe.
+- **Sound gating lives in presentation, by rule.** `TimerEngine` emits `FinishReached` on every foreground zero crossing. `TimerScreen` decides whether to honor it by consulting `SettingsRepository.soundEnabled`. This keeps `TimerEngine` and `TimerBloc` free of any service dependency (no `AudioService`, no `SettingsRepository` in the engine). The trade-off: the "play sound when enabled" rule is presentation-layer policy, not domain logic. This is intentional — treat side-effect honoring as a presentation concern.
+- **`SettingsRepository` is intentionally a grab-bag at v1.** It bundles `lastDurationSec` and `soundEnabled`, which strictly speaking violates ISP (`SettingsCubit` only needs the sound half; the timer screen only needs the duration half). At two keys this is over-engineering to split. The seam to split into focused interfaces (`DurationPreferences`, `SoundPreferences`, …) opens when a third preference appears.
+- **Engine vocabulary is closed sealed hierarchies.** `TimerEvent`, `TimerState`, and `TimerSideEffect` are Dart 3 sealed classes. Adding a variant forces updates at every exhaustive switch — i.e., the engine vocabulary is closed for OCP-style plug-in extension. We accept this trade for compile-time exhaustiveness over the engine's small, stable surface. New behavior is added via new repositories/services (which *are* open for extension), not new event types.
+
 ### Bloc scoping (per-route Bloc)
 
 A fresh `TimerBloc` is created in the timer route's `BlocProvider` and disposed when leaving the route. The Bloc class — and the `TimerEngine` it wraps — are multi-instance safe by construction; a future "multi-timer dashboard" becomes a list of long-lived `TimerBloc` instances in a registry, no rewrite required.
