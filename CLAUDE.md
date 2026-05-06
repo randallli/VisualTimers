@@ -2,6 +2,47 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Project context
+
+VisualTimer is a Flutter app: a gallery of visually distinct, Rive-animated timers. The v1 design spec is the source of truth — see `docs/superpowers/specs/2026-05-04-visual-timer-design.md`.
+
+### Tech stack
+
+- Flutter, Dart 3 (sealed classes for `TimerEvent` / `TimerState`)
+- `flutter_bloc` — one `TimerBloc` per active timer route
+- `rive` — animations driven via state machine inputs
+- `shared_preferences` — persisted prefs (`lastDurationSec`, `soundEnabled`)
+
+### Project layout (target — per spec, not yet on disk)
+
+Implementation will live under `lib/` split by feature, with shared seams in `core/` and `data/`:
+
+```
+lib/
+├── core/            # wall_clock.dart, rive_contract.dart
+├── data/            # timer_catalog.dart, prefs_repository.dart
+├── features/
+│   ├── gallery/     # gallery_screen, gallery_card, gallery_rotation_cubit
+│   ├── timer/       # timer_bloc + timer_screen, duration_chips, rive_timer_view
+│   └── settings/
+└── audio/           # finish_sound.dart
+```
+
+### Hard rules from the spec
+
+- **Rive contract is fixed**: every `.riv` exposes a state machine named `Timer` with inputs `progress` (Number), `overtime` (Number), `finish` (Trigger), `reset` (Trigger). Constants live in `lib/core/rive_contract.dart` — refer to them, never hardcode the strings.
+- **`RiveTimerView` is the only widget that touches Rive inputs.** Used identically by `TimerScreen` and `GalleryCard`.
+- **`TimerBloc` is multi-instance safe.** Never introduce module-level/singleton state into it; v1 runs one instance but the multi-instance independence test must keep passing.
+- **`WallClock` is the only place `DateTime.now()` is read.** `TimerBloc` receives times via events (`Started.startedAt`, `Ticked.now`, `AppResumed.now`) and never calls `DateTime.now()` directly. Tests inject a fake clock + synthetic ticker stream.
+- **Adding a new timer is content-only**: a `TimerSpec` entry in `timer_catalog.dart` plus a `.riv` asset. No per-timer Dart.
+- **Zero-crossing is a side-effect, not a state.** `Finished` is not a terminal state — `Running` continues with negative remaining; `FinishReached` is emitted exactly once on the side-effect stream. Finish sound only plays on foreground zero crossing.
+
+### Testing
+
+- `TimerBloc` → `bloc_test` with injected `WallClock` fake and synthetic ticker stream.
+- `RiveTimerView` → widget test with a test-double `RiveAnimationController` that verifies number sets and that triggers fire exactly once.
+- A multi-instance independence test for `TimerBloc` exists and must keep passing.
+
 ## Architecture & Design Principles
 
 When writing or modifying code in this repository, adhere to the following principles:
