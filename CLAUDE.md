@@ -55,6 +55,22 @@ lib/
 - `RiveTimerView` → widget test with a test-double `RiveAnimationController` that verifies number sets and that triggers fire exactly once.
 - A multi-instance independence test for `TimerBloc` exists and must keep passing.
 
+## Style guide
+
+Follow Google's Flutter and Dart style guides for all code in this repo:
+
+- **Effective Dart** (language idioms, naming, docs, usage): https://dart.dev/effective-dart
+- **Flutter repo style guide** (Flutter-specific conventions, widget structure, ordering): https://github.com/flutter/flutter/blob/main/docs/contributing/Style-guide-for-Flutter-repo.md
+
+Key points to apply by default:
+- `lowerCamelCase` for members and locals, `UpperCamelCase` for types, `lowercase_with_underscores` for files and directories.
+- Prefer `final` over `var`; use `const` constructors and literals wherever possible.
+- One class per file when practical; file name matches the primary class in `snake_case`.
+- Order within a widget: constructor → fields → lifecycle methods → `build` → private helpers.
+- Use trailing commas on multi-argument calls so `dart format` produces vertical layout.
+- Run `dart format` and `flutter analyze` clean — no analyzer warnings or lints in committed code.
+- Document public APIs with `///` doc comments; start with a single-sentence summary.
+
 ## Architecture & Design Principles
 
 When writing or modifying code in this repository, adhere to the following principles:
