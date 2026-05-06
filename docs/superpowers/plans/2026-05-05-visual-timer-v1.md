@@ -102,7 +102,104 @@ git commit -m "Scaffold Flutter project and add dependencies"
 
 ---
 
-### Task 2: Core — WallClock seam
+### Task 2: CI — GitHub Actions analyze + test
+
+**Files:**
+- Create: `.github/workflows/flutter_ci.yml`
+- Create: `.github/workflows/reusable-test.yml`
+
+Modeled on `randallli/sirtet`'s workflows, simplified for VisualTimer (no web deploy, no integration-test job — placeholder `.riv` assets in Task 19 mean integration tests run against no-op controllers and don't need browser CI yet).
+
+- [ ] **Step 1: Add reusable test workflow**
+
+Create `.github/workflows/reusable-test.yml`:
+```yaml
+name: Reusable Test
+
+on:
+  workflow_call:
+    inputs:
+      coverage:
+        type: boolean
+        default: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          channel: 'stable'
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --concurrency=4 ${{ inputs.coverage && '--coverage' || '' }}
+      - if: inputs.coverage
+        uses: codecov/codecov-action@v3
+        with:
+          files: coverage/lcov.info
+          flags: flutter
+          name: flutter-coverage
+```
+
+- [ ] **Step 2: Add primary CI workflow**
+
+Create `.github/workflows/flutter_ci.yml`:
+```yaml
+name: Flutter CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'integration_test/**'
+      - 'pubspec.yaml'
+      - 'analysis_options.yaml'
+      - '.github/workflows/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'test/**'
+      - 'integration_test/**'
+      - 'pubspec.yaml'
+      - 'analysis_options.yaml'
+      - '.github/workflows/**'
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          channel: 'stable'
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+
+  test:
+    uses: ./.github/workflows/reusable-test.yml
+    with:
+      coverage: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+```
+
+- [ ] **Step 3: Commit**
+
+```bash
+git add .github/workflows
+git commit -m "Add CI: flutter analyze + test on push/PR to main"
+```
+
+Expected: On the next push/PR, both `analyze` and `test` jobs run and pass against the Task 1 scaffold (the auto-generated test was deleted, so `flutter test` exits cleanly with no tests found).
+
+---
+
+### Task 3: Core — WallClock seam
 
 **Files:**
 - Create: `lib/core/wall_clock.dart`
@@ -169,7 +266,7 @@ git commit -m "Add WallClock seam with SystemWallClock impl"
 
 ---
 
-### Task 3: Core — Rive contract constants
+### Task 4: Core — Rive contract constants
 
 **Files:**
 - Create: `lib/core/rive_contract.dart`
@@ -212,7 +309,7 @@ git commit -m "Add Rive contract constants"
 
 ## Chunk 2: Domain Layer
 
-### Task 4: Domain — TimerSpec & preset durations
+### Task 5: Domain — TimerSpec & preset durations
 
 **Files:**
 - Create: `lib/domain/entities/timer_spec.dart`
@@ -296,7 +393,7 @@ git commit -m "Add TimerSpec entity and preset durations"
 
 ---
 
-### Task 5: Domain — Sealed event/state/side-effect/step types
+### Task 6: Domain — Sealed event/state/side-effect/step types
 
 **Files:**
 - Create: `lib/domain/timer/timer_event.dart`
@@ -305,7 +402,7 @@ git commit -m "Add TimerSpec entity and preset durations"
 - Create: `lib/domain/timer/timer_step.dart`
 - Create: `test/domain/timer/timer_state_test.dart`
 
-These have no behavior tests on their own (they're plain data); the test below verifies the derived getters on `Running`. The engine tests in Task 6 will exercise them in earnest.
+These have no behavior tests on their own (they're plain data); the test below verifies the derived getters on `Running`. The engine tests in Task 7 will exercise them in earnest.
 
 - [ ] **Step 1: Write failing test for Running getters**
 
@@ -514,7 +611,7 @@ git commit -m "Add sealed TimerEvent, TimerState, TimerSideEffect, TimerStep"
 
 ---
 
-### Task 6: Domain — TimerEngine
+### Task 7: Domain — TimerEngine
 
 The engine is the heart of the spec. It is pure: same `(state, event)` pair always yields the same `TimerStep`. No `DateTime.now()` reads. All transitions in §"Rive state-machine contract" of the spec are tested here.
 
@@ -825,7 +922,7 @@ git commit -m "Implement DefaultTimerEngine with full transition coverage"
 
 ---
 
-### Task 7: Domain — Repository and service interfaces
+### Task 8: Domain — Repository and service interfaces
 
 **Files:**
 - Create: `lib/domain/repositories/settings_repository.dart`
@@ -882,7 +979,7 @@ git commit -m "Add SettingsRepository, TimerCatalogRepository, AudioService inte
 
 ## Chunk 3: Data Layer
 
-### Task 8: Data — SharedPrefsSettingsRepository
+### Task 9: Data — SharedPrefsSettingsRepository
 
 **Files:**
 - Create: `lib/data/repositories/shared_prefs_settings_repository.dart`
@@ -980,13 +1077,13 @@ git commit -m "Add SharedPrefsSettingsRepository"
 
 ---
 
-### Task 9: Data — BundledTimerCatalogRepository
+### Task 10: Data — BundledTimerCatalogRepository
 
 **Files:**
 - Create: `lib/data/repositories/bundled_timer_catalog_repository.dart`
 - Create: `test/data/repositories/bundled_timer_catalog_repository_test.dart`
 
-For now, the bundled list will be empty — Task 17 adds the actual `.riv` assets. We test the contract.
+For now, the bundled list will be empty — Task 18 adds the actual `.riv` assets. We test the contract.
 
 - [ ] **Step 1: Write failing test**
 
@@ -1031,7 +1128,7 @@ class BundledTimerCatalogRepository implements TimerCatalogRepository {
 
   @override
   List<TimerSpec> all() => const <TimerSpec>[
-        // Populated in Task 17 once .riv assets are bundled.
+        // Populated in Task 18 once .riv assets are bundled.
       ];
 }
 ```
@@ -1050,7 +1147,7 @@ git commit -m "Add BundledTimerCatalogRepository (empty list; populated with ass
 
 ---
 
-### Task 10: Data — AudioPlayersAudioService
+### Task 11: Data — AudioPlayersAudioService
 
 **Files:**
 - Create: `lib/data/services/audioplayers_audio_service.dart`
@@ -1144,7 +1241,7 @@ git commit -m "Add AudioPlayersAudioService that swallows playback errors"
 
 ## Chunk 4: TimerBloc & Rive View
 
-### Task 11: Presentation — TimerBloc
+### Task 12: Presentation — TimerBloc
 
 **Files:**
 - Create: `lib/presentation/timer/timer_bloc.dart`
@@ -1348,7 +1445,7 @@ git commit -m "Add TimerBloc adapter with side-effects stream and multi-instance
 
 ---
 
-### Task 12: Presentation — RiveTimerController interface, default impl, RiveTimerView
+### Task 13: Presentation — RiveTimerController interface, default impl, RiveTimerView
 
 **Files:**
 - Create: `lib/presentation/timer/rive_timer_controller.dart`
@@ -1665,7 +1762,7 @@ git commit -m "Add RiveTimerView with injectable controller seam"
 
 ## Chunk 5: Timer Screen
 
-### Task 13: Presentation — DurationChips and TimerScreen
+### Task 14: Presentation — DurationChips and TimerScreen
 
 **Files:**
 - Create: `lib/presentation/timer/duration_chips.dart`
@@ -2097,7 +2194,7 @@ git commit -m "Add TimerScreen with route-scoped Bloc, lifecycle hookup, sound g
 
 ## Chunk 6: Gallery
 
-### Task 14: Presentation — GalleryRotationCubit
+### Task 15: Presentation — GalleryRotationCubit
 
 **Files:**
 - Create: `lib/presentation/gallery/gallery_rotation_state.dart`
@@ -2264,7 +2361,7 @@ git commit -m "Add GalleryRotationCubit"
 
 ---
 
-### Task 15: Presentation — GalleryCard and GalleryScreen
+### Task 16: Presentation — GalleryCard and GalleryScreen
 
 **Files:**
 - Create: `lib/presentation/gallery/gallery_card.dart`
@@ -2549,7 +2646,7 @@ class GalleryScreen extends StatelessWidget {
 - [ ] **Step 4: Verify analyzer**
 
 Run: `flutter analyze`
-Expected: No issues. (No widget tests for GalleryScreen at this stage — exercised by the integration test in Task 19.)
+Expected: No issues. (No widget tests for GalleryScreen at this stage — exercised by the integration test in Task 20.)
 
 - [ ] **Step 5: Commit**
 
@@ -2562,7 +2659,7 @@ git commit -m "Add GalleryCard, GalleryScreen, and PreviewCycle helper"
 
 ## Chunk 7: Settings & Composition Root
 
-### Task 16: Presentation — SettingsCubit and SettingsScreen
+### Task 17: Presentation — SettingsCubit and SettingsScreen
 
 **Files:**
 - Create: `lib/presentation/settings/settings_cubit.dart`
@@ -2672,7 +2769,7 @@ git commit -m "Add SettingsCubit and SettingsScreen"
 
 ---
 
-### Task 17: Composition root, app, and bundled assets
+### Task 18: Composition root, app, and bundled assets
 
 **Files:**
 - Modify: `lib/main.dart`
@@ -2834,13 +2931,13 @@ git commit -m "Wire composition root, bundle 3 placeholder timers, asset declara
 
 ## Chunk 8: Integration Tests
 
-### Task 18: Integration test — gallery → timer flow
+### Task 19: Integration test — gallery → timer flow
 
 **Files:**
 - Create: `integration_test/gallery_to_timer_test.dart`
 - Modify: `pubspec.yaml` (add `integration_test` dev dep)
 
-This test exercises the full flow with placeholder `.riv` files. Since the placeholders are zero-byte, we pass a no-op `RiveTimerController` factory through `VisualTimerApp.controllerFactory` (already plumbed in Task 17), which threads through `GalleryScreen` → `GalleryCard`/`TimerScreen` → `RiveTimerView`. When set, `RiveTimerView` skips real asset loading.
+This test exercises the full flow with placeholder `.riv` files. Since the placeholders are zero-byte, we pass a no-op `RiveTimerController` factory through `VisualTimerApp.controllerFactory` (already plumbed in Task 18), which threads through `GalleryScreen` → `GalleryCard`/`TimerScreen` → `RiveTimerView`. When set, `RiveTimerView` skips real asset loading.
 
 - [ ] **Step 1: Add integration_test dev dep**
 
@@ -2917,7 +3014,7 @@ git commit -m "Add gallery-to-timer integration test"
 
 ---
 
-### Task 19: Final verification and README
+### Task 20: Final verification and README
 
 **Files:**
 - Modify: `README.md`
@@ -2986,8 +3083,8 @@ Before declaring v1 complete, verify each of these from the spec:
 
 - [ ] Adding a new bundled timer requires only a `TimerSpec` entry + `.riv` asset (no per-timer Dart).
 - [ ] Backgrounded mid-countdown, app resumed → correct remaining/overrun within ~100ms (manual test against device clock).
-- [ ] `TimerBloc` multi-instance independence test passes (Task 11).
-- [ ] Foreground zero crossing fires exactly one `finish` Rive trigger (covered by `RiveTimerView` widget test, Task 12) and at most one finish sound (covered by `TimerScreen` widget tests, Task 13).
+- [ ] `TimerBloc` multi-instance independence test passes (Task 12).
+- [ ] Foreground zero crossing fires exactly one `finish` Rive trigger (covered by `RiveTimerView` widget test, Task 13) and at most one finish sound (covered by `TimerScreen` widget tests, Task 14).
 - [ ] `flutter analyze` clean; full `flutter test` green.
 
 ## Notes for executor
