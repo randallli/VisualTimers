@@ -3,22 +3,8 @@ name: Flutter CI
 on:
   push:
     branches: [main]
-    paths:
-      - 'lib/**'
-      - 'test/**'
-      - 'integration_test/**'
-      - 'pubspec.yaml'
-      - 'analysis_options.yaml'
-      - '.github/workflows/**'
   pull_request:
     branches: [main]
-    paths:
-      - 'lib/**'
-      - 'test/**'
-      - 'integration_test/**'
-      - 'pubspec.yaml'
-      - 'analysis_options.yaml'
-      - '.github/workflows/**'
 
 jobs:
   analyze:
