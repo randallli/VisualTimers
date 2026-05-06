@@ -174,6 +174,8 @@ git commit -m "Add WallClock seam with SystemWallClock impl"
 **Files:**
 - Create: `lib/core/rive_contract.dart`
 
+> **Forward-looking note:** v1 uses Rive state-machine Inputs. Migration to Data Binding (View Models) — Rive's recommended runtime API as of 2025 — is tracked in [#15](https://github.com/tripleli/VisualTimers/issues/15). When that lands, this file is replaced by view-model property names.
+
 - [ ] **Step 1: Write the file**
 
 `lib/core/rive_contract.dart`:
@@ -181,6 +183,9 @@ git commit -m "Add WallClock seam with SystemWallClock impl"
 /// String keys for the shared Rive state-machine contract.
 /// All timer .riv assets must expose a state machine matching these names.
 /// See docs/superpowers/specs/2026-05-04-visual-timer-design.md §"Rive state-machine contract".
+///
+/// v1 uses Inputs. Migrating to Data Binding / View Models is tracked in
+/// https://github.com/tripleli/VisualTimers/issues/15.
 const kStateMachineName = 'Timer';
 const kInputProgress = 'progress';
 const kInputOvertime = 'overtime';

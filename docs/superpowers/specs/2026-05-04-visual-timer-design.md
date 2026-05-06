@@ -198,6 +198,8 @@ runApp(VisualTimerApp(
 
 All `.riv` files in the catalog **must** expose a state machine named `"Timer"` whose internal states and inputs conform to this template. The template is the load-bearing interface — every timer is authored to it; Flutter code drives it; tests verify it.
 
+> **Forward-looking note:** Rive now positions Data Binding (View Models) as the preferred runtime API over state-machine Inputs. v1 deliberately uses Inputs (smaller surface, simpler tooling, mature trigger semantics). A migration to View Models is tracked in [#15](https://github.com/tripleli/VisualTimers/issues/15) — revisit before the catalog grows or before per-timer view models become useful.
+
 ### Required named states (inside the .riv file)
 
 | State           | Purpose                                                                                       |
