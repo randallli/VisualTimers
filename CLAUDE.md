@@ -2,6 +2,18 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Branching
+
+- **Never settle onto `main`.** If the current branch is `main` (check with `git rev-parse --abbrev-ref HEAD`), create and check out a new working branch before making any changes.
+- The new branch name is the basename of the current worktree directory (e.g. `shanghai` for `.../worktree/shanghai`).
+- If a branch with that name already exists locally or on the remote, increment the trailing number (or append `2` if there is none): `shanghai` → `shanghai2` → `shanghai3`, etc. Use the first name that is unused both locally and on `origin`.
+
+## Git & GitHub Tooling
+
+- **Prefer MCP tools over shell commands** for GitHub operations. Use `mcp__github-tripleli__*` (or `mcp__plugin_github_github__*`) tools for issues, PRs, file fetches, branch creation, and commits/pushes via `push_files` whenever possible, instead of `gh` or `git` via Bash.
+- Fall back to Bash `git`/`gh` only when no equivalent MCP tool exists (e.g. local rebase, worktree management, interactive operations).
+- Merging PRs always requires explicit user confirmation — do not auto-approve merge tools.
+
 ## Project context
 
 VisualTimer is a Flutter app: a gallery of visually distinct, Rive-animated timers. The v1 design spec is the source of truth — see `docs/superpowers/specs/2026-05-04-visual-timer-design.md`.
