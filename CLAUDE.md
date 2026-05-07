@@ -65,6 +65,7 @@ Follow Google's Flutter and Dart style guides for all code in this repo:
 
 Key points to apply by default:
 - `lowerCamelCase` for members and locals, `UpperCamelCase` for types, `lowercase_with_underscores` for files and directories.
+- Avoid single-letter identifiers except loop counters (`i`, `j`), coordinates (`x`, `y`, `dx`, `dy`), `catch (e)`, and `_` for unused parameters; prefer a descriptive name when the scope is non-trivial.
 - Prefer `final` over `var`; use `const` constructors and literals wherever possible.
 - One class per file when practical; file name matches the primary class in `snake_case`.
 - Order within a widget: constructor → fields → lifecycle methods → `build` → private helpers.
