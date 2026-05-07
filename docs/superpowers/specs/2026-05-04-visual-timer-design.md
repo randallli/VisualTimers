@@ -32,7 +32,7 @@ A general user who appreciates well-crafted visual experiences and wants a calm,
 
 - Flutter
 - `flutter_bloc` for state management (one Bloc instance per active timer route)
-- `rive` for animations, driven via state machine inputs
+- `rive` for animations, driven via Data Binding (default ViewModel properties)
 - `shared_preferences` for persisted prefs
 - Dart 3 sealed classes for `TimerState` / `TimerEvent`
 
@@ -96,7 +96,7 @@ lib/
 ├── main.dart                                         # composition root
 ├── core/
 │   ├── wall_clock.dart                               # abstract WallClock
-│   └── rive_contract.dart                            # state-machine + input names
+│   └── rive_contract.dart                            # state-machine name + view-model property paths
 ├── domain/
 │   ├── entities/
 │   │   └── timer_spec.dart
@@ -148,7 +148,7 @@ lib/
 #### Core (interfaces shared by every layer)
 
 - **`WallClock`** *(abstract, in `core/`)* — `DateTime now()`. The single seam for wall-clock time. `core` rather than `domain` because it is referenced from all three layers (the engine takes one; the Bloc takes one; integration code injects one).
-- **`RiveContract`** — string constants (state machine name, input names). Pure data; no behavior.
+- **`RiveContract`** — string constants (state-machine name, view-model property paths). Pure data; no behavior.
 
 #### Data (implementations)
 
@@ -160,7 +160,7 @@ lib/
 #### Presentation (Flutter + Bloc)
 
 - **`TimerBloc`** *(adapter over `TimerEngine`)* — `extends Bloc<TimerEvent, TimerState>` from `flutter_bloc`. Its `on<…>` handlers translate Bloc events into `engine.next(state, event)` calls, emit the returned next state, and forward returned side-effects onto a `Stream<TimerSideEffect>` (`sideEffects` getter). Owns the ticker `StreamSubscription`, the `WallClock` injection, and the side-effect controller — but no business logic. All correctness lives in `TimerEngine`.
-- **`RiveTimerView`** — the only widget that knows the Rive contract. Takes a `TimerState`, a `.riv` asset path, and a `Stream<TimerSideEffect>`; sets `progress`, `overtime`, `paused` inputs; fires `finish` and `reset` triggers. Backed by an injectable `RiveTimerController` interface (`DefaultRiveTimerController` for prod, fakes in tests). Used identically by `TimerScreen` (real run) and `GalleryCard` (preview cycle).
+- **`RiveTimerView`** — the only widget that knows the Rive contract. Takes a `TimerState`, a `.riv` asset path, and a `Stream<TimerSideEffect>`; sets `progress`, `overtime`, `paused` properties on the bound `ViewModelInstance`; fires `finish` and `reset` triggers. Backed by an injectable `RiveTimerController` interface (`DefaultRiveTimerController` for prod, fakes in tests). Used identically by `TimerScreen` (real run) and `GalleryCard` (preview cycle).
 - **`GalleryRotationCubit`** — owns "which visible card is currently previewing". UI orchestration only; no business logic.
 - **`SettingsCubit`** — exposes `soundEnabled`; calls `SettingsRepository`.
 
@@ -196,19 +196,21 @@ runApp(VisualTimerApp(
 
 ## Rive state-machine contract
 
-All `.riv` files in the catalog **must** expose a state machine named `"Timer"` whose internal states and inputs conform to this template. The template is the load-bearing interface — every timer is authored to it; Flutter code drives it; tests verify it.
+All `.riv` files in the catalog **must** expose a state machine named `"Timer"` and a default ViewModel (marked **Exported** in the Rive editor) whose properties drive that state machine. The template is the load-bearing interface — every timer is authored to it; Flutter code drives it via Data Binding; tests verify it.
 
-> **Forward-looking note:** Rive now positions Data Binding (View Models) as the preferred runtime API over state-machine Inputs. v1 deliberately uses Inputs (smaller surface, simpler tooling, mature trigger semantics). A migration to View Models is tracked in [#15](https://github.com/tripleli/VisualTimers/issues/15) — revisit before the catalog grows or before per-timer view models become useful.
+> **Editor requirement:** the default ViewModel must be marked **Exported** so `DataBind.auto()` can instantiate it at load time. A `.riv` lacking an exported default VM will throw `RiveDataBindException` — this is a hard authoring requirement, surfaced by the Chunk 8 integration tests.
+
+> **API choice:** v1 uses Rive Data Binding (View Models). The deprecated state-machine Inputs API was rejected before any `.riv` files were authored, so there is no migration to perform. **Closes [#15](https://github.com/tripleli/VisualTimers/issues/15).**
 
 ### Required named states (inside the .riv file)
 
 | State           | Purpose                                                                                       |
 |-----------------|-----------------------------------------------------------------------------------------------|
 | `prestart_idle` | Default entry state. Looping idle animation shown before the user starts the timer.          |
-| `countdown`     | Active countdown. The `progress` input drives the visible animation 0.0 → 1.0.               |
+| `countdown`     | Active countdown. The `progress` property drives the visible animation 0.0 → 1.0.            |
 | `pause_idle`    | Looping pause animation, distinct from `prestart_idle`. Entered when `paused` becomes true.  |
 | `finish`        | Entered exactly once when the `finish` trigger fires. Plays the finish animation.            |
-| `overtime`      | Optional. Open-ended post-finish animation, driven by the `overtime` input. Authors who do not want overrun behavior may omit this state and let the state machine dwell in `finish` until `reset`. |
+| `overtime`      | Optional. Open-ended post-finish animation, driven by the `overtime` property. Authors who do not want overrun behavior may omit this state and let the state machine dwell in `finish` until `reset`. |
 
 ### Required transitions
 
@@ -219,17 +221,19 @@ All `.riv` files in the catalog **must** expose a state machine named `"Timer"` 
 - `finish → overtime` automatically on finish-anim completion (or driven by `overtime` rising above 0)
 - Any state `→ prestart_idle` on `reset` trigger
 
-### Inputs
+### View model properties
 
-| Input      | Type    | Meaning                                                                                            |
+All five values live on the default ViewModel. State-machine listeners on each property drive the transitions above.
+
+| Property   | Type    | Meaning                                                                                            |
 |------------|---------|----------------------------------------------------------------------------------------------------|
 | `progress` | Number  | 0.0 → 1.0 during countdown; clamps at 1.0 after finish.                                            |
 | `overtime` | Number  | Seconds since `finish` fired (0 before). Drives the open-ended post-finish animation if present.   |
-| `paused`   | Boolean | `true` while paused, `false` otherwise. Drives `countdown ↔ pause_idle` transitions.                |
-| `finish`   | Trigger | Fired exactly once at the zero crossing.                                                           |
+| `paused`   | Boolean | `true` while paused, `false` otherwise. Drives `countdown ↔ pause_idle` transitions.               |
+| `finish`   | Trigger | Fired exactly once at the zero crossing (Flutter calls `.trigger()` on the property).              |
 | `reset`    | Trigger | Returns the state machine to `prestart_idle`.                                                      |
 
-Constants live in `lib/core/rive_contract.dart`:
+Constants live in `lib/core/rive_contract.dart`. Constant *names* keep the `kInput*` / `kTrigger*` form for diff continuity; the *values* are the property paths on the default ViewModel:
 
 ```dart
 const kStateMachineName = 'Timer';
@@ -327,7 +331,7 @@ The default implementation `DefaultTimerEngine` is pure: same inputs always prod
 | `BundledTimerCatalogRepository`    | Returns the bundled catalog                                                                                               | unit                                                                         |
 | `AudioPlayersAudioService`         | Calls underlying player; swallows errors                                                                                  | unit with mock `AudioPlayer`                                                 |
 | `GalleryRotationCubit`             | Cycles through visible indices, advances on completion, clears when no cards visible                                       | unit                                                                         |
-| `RiveTimerView`                    | Maps `TimerState` → correct Rive inputs (`progress`, `overtime`, `paused`); trigger fired exactly once on side-effect      | widget test with a fake `RiveTimerController`                                |
+| `RiveTimerView`                    | Maps `TimerState` → correct view-model properties (`progress`, `overtime`, `paused`); trigger fired exactly once on side-effect | widget test with a fake `RiveTimerController`                                |
 | Gallery → Timer flow               | Tap card → timer screen → start → finish → back to gallery                                                                | integration test using a dummy `.riv` asset                                  |
 | Multi-instance independence        | Two `TimerBloc` instances run independently with no shared state bleed (also: two `TimerEngine` callers stay independent)  | unit test — validates the deliberate future direction                        |
 
@@ -341,7 +345,7 @@ The default implementation `DefaultTimerEngine` is pure: same inputs always prod
 ## Deliberate future hooks
 
 - `TimerEngine` is pure and instance-free; `TimerBloc` is a thin adapter — multi-timer dashboard later requires no rewrite of timer logic.
-- Rive contract `overtime` input → authors can ship open-ended timers (e.g., melting candle) that keep evolving past zero.
+- Rive contract `overtime` property → authors can ship open-ended timers (e.g., melting candle) that keep evolving past zero.
 - `SettingsRepository` interface is the seam for adding future settings (haptics, theme override, default duration) without schema thrash.
 - `TimerCatalogRepository` interface is the seam for replacing the bundled catalog with a remote / user-imported source later.
 - `AudioService` interface is the seam for richer audio later (per-timer finish sounds, multi-track) without touching `TimerScreen`.

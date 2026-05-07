@@ -271,7 +271,7 @@ git commit -m "Add WallClock seam with SystemWallClock impl"
 **Files:**
 - Create: `lib/core/rive_contract.dart`
 
-> **Forward-looking note:** v1 uses Rive state-machine Inputs. Migration to Data Binding (View Models) — Rive's recommended runtime API as of 2025 — is tracked in [#15](https://github.com/tripleli/VisualTimers/issues/15). When that lands, this file is replaced by view-model property names.
+> **Note:** v1 uses Rive Data Binding (View Models). The constants below are property paths on the default ViewModel, despite the legacy `kInput*`/`kTrigger*` naming retained for diff continuity. The decision to lock Data Binding for v1 (closing [#15](https://github.com/tripleli/VisualTimers/issues/15)) was made between Chunk 3 and Chunk 4 — see `docs/superpowers/plans/2026-05-06-rive-timer-view.md`. The doc comment shown below is refreshed in Task 13's plan.
 
 - [ ] **Step 1: Write the file**
 
@@ -281,8 +281,9 @@ git commit -m "Add WallClock seam with SystemWallClock impl"
 /// All timer .riv assets must expose a state machine matching these names.
 /// See docs/superpowers/specs/2026-05-04-visual-timer-design.md §"Rive state-machine contract".
 ///
-/// v1 uses Inputs. Migrating to Data Binding / View Models is tracked in
-/// https://github.com/tripleli/VisualTimers/issues/15.
+/// (This original doc comment is rewritten in Task 13 to reflect the locked
+/// Data Binding contract; see docs/superpowers/plans/2026-05-06-rive-timer-view.md
+/// Step 1a.)
 const kStateMachineName = 'Timer';
 const kInputProgress = 'progress';
 const kInputOvertime = 'overtime';
@@ -1446,6 +1447,11 @@ git commit -m "Add TimerBloc adapter with side-effects stream and multi-instance
 ---
 
 ### Task 13: Presentation — RiveTimerController interface, default impl, RiveTimerView
+
+> **⚠ SUPERSEDED — DO NOT EXECUTE THE STEPS BELOW.**
+> The code in this task targets the legacy Rive API (`RiveAnimation.asset`, `StateMachineController.fromArtboard`, `findInput`, `SMINumber`/`SMIBool`/`SMITrigger`) which does not exist in `rive: 0.14.6` (the version resolved in `pubspec.lock`). The spec was also updated to lock Rive Data Binding (View Models) as the v1 contract.
+>
+> **Use [`docs/superpowers/plans/2026-05-06-rive-timer-view.md`](./2026-05-06-rive-timer-view.md) instead.** It is a self-contained replacement for this task and is the only Task 13 plan that should be executed.
 
 **Files:**
 - Create: `lib/presentation/timer/rive_timer_controller.dart`
@@ -2807,7 +2813,7 @@ Add a NOTE file:
 ```
 These asset files are zero-byte placeholders. Before shipping, replace with:
 - assets/audio/finish.mp3 — short (<1.5s) finish tone
-- assets/rive/{sand,candle,orbit}.riv — Rive files exposing the "Timer" state machine per docs/superpowers/specs/2026-05-04-visual-timer-design.md
+- assets/rive/{sand,candle,orbit}.riv — Rive files exposing the "Timer" state machine and a default ViewModel marked **Exported** (required by `DataBind.auto()`) per docs/superpowers/specs/2026-05-04-visual-timer-design.md
 ```
 
 - [ ] **Step 3: Populate bundled catalog**
@@ -2967,11 +2973,11 @@ class _NoopAudio implements AudioService {
 
 class _NoopRiveController implements RiveTimerController {
   @override
-  void setProgress(double v) {}
+  void setProgress(double value) {}
   @override
-  void setOvertime(double v) {}
+  void setOvertime(double value) {}
   @override
-  void setPaused(bool v) {}
+  void setPaused(bool value) {}
   @override
   void fireFinish() {}
   @override
@@ -3003,7 +3009,7 @@ void main() {
 - [ ] **Step 3: Run integration test**
 
 Run: `flutter test integration_test/gallery_to_timer_test.dart -d <device-id>`
-Expected: All passed. The `_NoopRiveController` factory bypasses `.riv` asset loading entirely (see `RiveTimerView.build` — when `controllerFactory != null`, it returns a `SizedBox.expand()` instead of a `RiveAnimation`).
+Expected: All passed. The `_NoopRiveController` factory bypasses `.riv` asset loading entirely (see `RiveTimerView.build` — when `controllerFactory != null`, it returns a `SizedBox.expand()` instead of a `RiveWidget`).
 
 - [ ] **Step 4: Commit**
 
