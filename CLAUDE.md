@@ -64,7 +64,10 @@ Follow Google's Flutter and Dart style guides for all code in this repo:
 
 Key points to apply by default:
 - `lowerCamelCase` for members and locals, `UpperCamelCase` for types, `lowercase_with_underscores` for files and directories.
-- Avoid single-letter identifiers except loop counters (`i`, `j`), coordinates (`x`, `y`, `dx`, `dy`), `catch (e)`, and `_` for unused parameters; prefer a descriptive name when the scope is non-trivial.
+- **Prefer verbose, descriptive identifiers.** Names should read like prose — `remainingDuration`, `activeCardIndex`, `finishSoundPlayer` — not `rd`, `idx`, `fsp`. Optimize for the reader, not the typist.
+- Avoid abbreviations and acronyms in names unless they are domain-standard and universally understood (e.g. `url`, `id`) or unit suffixes where the unit matters for correctness (`Sec`, `Ms`, `Px` — as in `lastDurationSec`). Spell out `repository`, `controller`, `configuration`, `duration` — never `repo`, `ctrl`, `cfg`, `dur`.
+- Single-letter identifiers are reserved for a narrow set of conventions: loop counters (`i`, `j`) in trivial loops, coordinates (`x`, `y`, `dx`, `dy`) in geometry, `catch (e)`, and `_` for unused parameters. Anywhere else, use a descriptive name — even for short-lived locals and lambda parameters (`builder.map((spec) => …)`, not `builder.map((s) => …)`).
+- Boolean names should read as predicates: `isRunning`, `hasFinished`, `shouldPlaySound` — not `running`, `finish`, `sound`.
 - Prefer `final` over `var`; use `const` constructors and literals wherever possible.
 - One class per file when practical; file name matches the primary class in `snake_case`.
 - Order within a widget: constructor → fields → lifecycle methods → `build` → private helpers.
