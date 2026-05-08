@@ -44,6 +44,8 @@
       "Bash(gh repo view:*)",
       "Bash(gh run:*)",
       "Bash(gh workflow:*)",
+      "Bash(git branch *)",
+      "Bash(git remote *)",
       "Bash(grep:*)",
       "Bash(head:*)",
       "Bash(identify:*)",
