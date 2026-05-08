@@ -12,7 +12,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - **Prefer MCP tools over shell commands** for GitHub operations. Use `mcp__github-tripleli__*` (or `mcp__plugin_github_github__*`) tools for issues, PRs, file fetches, branch creation, and commits/pushes via `push_files` whenever possible, instead of `gh` or `git` via Bash.
 - Fall back to Bash `git`/`gh` only when no equivalent MCP tool exists (e.g. local rebase, worktree management, interactive operations).
-- Merging PRs always requires explicit user confirmation — do not auto-approve merge tools.
 - **Keep the PR description merge-ready on every push.** The title and body become the squash-merge commit message, and a squash-merge can fire from the web UI or another checkout at any time. After any diff change (commits, rebases, scope shifts), update the PR before reporting its URL.
 
 ## Project context
