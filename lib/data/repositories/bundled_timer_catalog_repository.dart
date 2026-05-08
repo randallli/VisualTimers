@@ -6,6 +6,16 @@ class BundledTimerCatalogRepository implements TimerCatalogRepository {
 
   @override
   List<TimerSpec> all() => const <TimerSpec>[
-    // Populated in Task 18 once .riv assets are bundled.
+    TimerSpec(id: 'sand', name: 'Sand', rivAssetPath: 'assets/rive/sand.riv'),
+    TimerSpec(
+      id: 'candle',
+      name: 'Candle',
+      rivAssetPath: 'assets/rive/candle.riv',
+    ),
+    TimerSpec(
+      id: 'orbit',
+      name: 'Orbit',
+      rivAssetPath: 'assets/rive/orbit.riv',
+    ),
   ];
 }
