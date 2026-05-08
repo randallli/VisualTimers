@@ -4,6 +4,10 @@ sealed class TimerState {
 
 class Idle extends TimerState {
   const Idle(this.durationSec);
+
+  /// Armed duration: how long the timer will run once `Started`. Also drives
+  /// the idle-state readout and which duration chip is highlighted, and is
+  /// the value `ResetRequested` returns to.
   final int durationSec;
 
   @override
