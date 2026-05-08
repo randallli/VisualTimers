@@ -27,6 +27,203 @@
 
 ---
 
+## Architecture diagrams
+
+### Class diagram
+
+```mermaid
+classDiagram
+    class TimerBloc {
+        +Stream~TimerState~ stream
+        +Stream~TimerSideEffect~ sideEffects
+        +add(TimerEvent)
+    }
+
+    class TimerState {
+        <<sealed>>
+    }
+    class Idle {
+        +int durationSec
+    }
+    class Running {
+        +DateTime startedAt
+        +int durationSec
+        +int elapsedMs
+        +bool isPaused
+        +bool finishFired
+        +double progress
+        +int overtimeSec
+    }
+    TimerState <|-- Idle
+    TimerState <|-- Running
+
+    class TimerSideEffect {
+        <<sealed>>
+    }
+    class FinishReached
+    TimerSideEffect <|-- FinishReached
+
+    class RiveTimerView {
+        +TimerState state
+        +Stream~TimerSideEffect~ sideEffects
+        +String assetPath
+        +RiveTimerControllerFactory? controllerFactory
+    }
+
+    class _RiveTimerViewState {
+        -RiveTimerController? _controller
+        -bool _pendingFinish
+        -bool _wasIdle
+        -FileLoader? _fileLoader
+        -_apply()
+        -_onSideEffect(TimerSideEffect)
+        -_onLoaded(RiveLoaded)
+    }
+
+    class RiveTimerController {
+        <<interface>>
+        +setProgress(double)
+        +setOvertime(double)
+        +setPaused(bool)
+        +fireFinish()
+        +fireReset()
+    }
+
+    class _DefaultRiveTimerController {
+        -ViewModelInstanceNumber? _progress
+        -ViewModelInstanceNumber? _overtime
+        -ViewModelInstanceBoolean? _paused
+        -ViewModelInstanceTrigger? _finish
+        -ViewModelInstanceTrigger? _reset
+    }
+
+    class _FakeController {
+        +List~double~ progress
+        +List~bool~ paused
+        +int finishes
+        +int resets
+    }
+
+    class ViewModelInstance {
+        <<rive 0.14.6>>
+        +number(name)
+        +boolean(name)
+        +trigger(name)
+    }
+
+    RiveTimerController <|.. _DefaultRiveTimerController
+    RiveTimerController <|.. _FakeController : tests only
+    RiveTimerView *-- _RiveTimerViewState
+    _RiveTimerViewState --> RiveTimerController : drives
+    _DefaultRiveTimerController --> ViewModelInstance : wraps
+    TimerBloc ..> TimerState : emits
+    TimerBloc ..> TimerSideEffect : emits
+    RiveTimerView ..> TimerState : consumes
+    RiveTimerView ..> TimerSideEffect : consumes
+```
+
+### Sequence: production runtime (`controllerFactory == null`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Bloc as TimerBloc
+    participant View as RiveTimerView<br/>(_State)
+    participant Builder as RiveWidgetBuilder
+    participant Loader as FileLoader.fromAsset
+    participant VMI as ViewModelInstance
+    participant Ctrl as _DefaultRiveTimerController
+    participant SM as Rive State Machine "Timer"
+
+    Note over View: initState — controllerFactory is null
+    View->>Loader: FileLoader.fromAsset(path, Factory.flutter)
+    View->>Bloc: sideEffects.listen(_onSideEffect)
+
+    Note over View,Builder: build()
+    View->>Builder: RiveWidgetBuilder(<br/>fileLoader, StateMachineNamed("Timer"),<br/>DataBind.auto())
+
+    Bloc-->>View: state = Running(elapsedMs=30000, isPaused=false)
+    View->>View: _apply() — _controller still null, no-op
+
+    Builder-->>Loader: async load .riv
+    Loader-->>Builder: file ready
+    Builder->>VMI: createDefaultViewModelInstance(artboard)
+    Builder-->>View: onLoaded(RiveLoaded{viewModelInstance})
+
+    View->>Ctrl: new _DefaultRiveTimerController(vmi)
+    Ctrl->>VMI: number("progress"), number("overtime"),<br/>boolean("paused"), trigger("finish"), trigger("reset")
+    VMI-->>Ctrl: property handles
+
+    View->>View: _apply() — replays current state
+    Ctrl->>SM: progress.value = 0.5
+    Ctrl->>SM: overtime.value = 0
+    Ctrl->>SM: paused.value = false
+
+    Bloc-->>View: FinishReached
+    View->>Ctrl: fireFinish()
+    Ctrl->>SM: finish.trigger()
+
+    Bloc-->>View: state = Idle(60)
+    View->>View: _apply() — _wasIdle was false
+    Ctrl->>SM: progress.value = 0
+    Ctrl->>SM: overtime.value = 0
+    Ctrl->>SM: paused.value = false
+    Ctrl->>SM: reset.trigger()
+    Note over View: _wasIdle = true (won't refire on rebuild)
+```
+
+### Sequence: pending-finish latch (edge case)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Bloc as TimerBloc
+    participant View as _RiveTimerViewState
+    participant Builder as RiveWidgetBuilder
+    participant Ctrl as _DefaultRiveTimerController
+
+    Note over View: initState — file load starts (async)
+    Bloc-->>View: FinishReached arrives BEFORE load completes
+    View->>View: _controller == null<br/>→ _pendingFinish = true
+    Builder-->>View: onLoaded(...)
+    View->>Ctrl: new _DefaultRiveTimerController(vmi)
+    View->>View: _apply()
+    Note over View: _pendingFinish == true
+    View->>Ctrl: fireFinish()  (replayed)
+    Note over View: _pendingFinish = false
+```
+
+### Sequence: test path (`controllerFactory` injected)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Test as testWidgets
+    participant View as _RiveTimerViewState
+    participant Fake as _FakeController
+
+    Test->>View: pumpWidget(RiveTimerView(controllerFactory: () => fake))
+    View->>Fake: controllerFactory()
+    View->>View: _apply()  (initial state)
+    Fake-->>Fake: setProgress/setOvertime/setPaused recorded
+
+    Test->>View: state.value = Running(...)
+    View->>View: didUpdateWidget → _apply()
+    View->>Fake: setProgress(0.5), setOvertime(0), setPaused(false)
+
+    Test->>View: effects.add(FinishReached())
+    View->>Fake: fireFinish()  (finishes == 1)
+
+    Test->>View: state.value = Idle(60)
+    View->>Fake: fireReset()  (resets >= 1)
+
+    Note over View: build() returns SizedBox.expand()<br/>— RiveWidgetBuilder is never constructed
+```
+
+The architectural seam: `controllerFactory` decides at construction time whether the widget runs against real Rive (production) or a recording fake (tests). Both paths funnel through the same `_apply()` / `_onSideEffect()` logic — so the state→property mapping is what's actually under test.
+
+---
+
 ## File Structure
 
 - **Create** `lib/presentation/timer/rive_timer_controller.dart` — abstract `RiveTimerController` interface only. No Rive imports here so it's cheap to import from tests and from non-Rive code paths. Single responsibility: define the seam.
@@ -451,7 +648,7 @@ Expected: All three tests pass.
 
 Run: `flutter test`
 
-Expected: All tests passing (current baseline + 3 new = 41 on this branch).
+Expected: All tests passing (current baseline 45 + 3 new = 48 on this branch).
 
 - [ ] **Step 7: Verify lints are clean**
 
@@ -481,7 +678,7 @@ git commit -m "Add RiveTimerView with injectable controller seam (Rive 0.14.6 + 
 
 ## Verification at the end of this plan
 
-- [ ] `flutter test` passes (existing 38 + 3 new RiveTimerView tests = 41).
+- [ ] `flutter test` passes (existing 45 + 3 new RiveTimerView tests = 48).
 - [ ] `flutter analyze` is clean.
 - [ ] One commit on the branch with the three new files plus the `lib/core/rive_contract.dart` doc-comment refresh.
 - [ ] Updates to `docs/superpowers/plans/2026-05-05-visual-timer-v1.md` are NOT required — that document still describes the design intent correctly; only the API names in its Task 13 code blocks are stale, and this plan supersedes them.
