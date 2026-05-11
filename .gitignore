@@ -42,3 +42,6 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 .claude/
+
+# Local script artifacts (test results, analyze output)
+tmp/

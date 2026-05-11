@@ -284,7 +284,7 @@ git commit -m "Add WallClock seam with SystemWallClock impl"
 /// (This original doc comment is rewritten in Task 13 to reflect the locked
 /// Data Binding contract; see docs/superpowers/plans/2026-05-06-rive-timer-view.md
 /// Step 1a.)
-const kStateMachineName = 'Timer';
+const kStateMachineName = 'OverTimer';
 const kInputProgress = 'progress';
 const kInputOvertime = 'overtime';
 const kInputPaused = 'paused';
@@ -2813,7 +2813,7 @@ Add a NOTE file:
 ```
 These asset files are zero-byte placeholders. Before shipping, replace with:
 - assets/audio/finish.mp3 — short (<1.5s) finish tone
-- assets/rive/{sand,candle,orbit}.riv — Rive files exposing the "Timer" state machine and a default ViewModel marked **Exported** (required by `DataBind.auto()`) per docs/superpowers/specs/2026-05-04-visual-timer-design.md
+- assets/rive/{sand,candle,orbit}.riv — Rive files exposing the "OverTimer" state machine and a default ViewModel marked **Exported** (required by `DataBind.auto()`) per docs/superpowers/specs/2026-05-04-visual-timer-design.md
 ```
 
 - [ ] **Step 3: Populate bundled catalog**
@@ -3044,7 +3044,7 @@ Three layers — `domain` (pure Dart, framework-free), `data` (concrete I/O), `p
 
 ## Adding a new timer
 
-1. Author a `.riv` file exposing a state machine named `Timer` per the contract in `lib/core/rive_contract.dart`.
+1. Author a `.riv` file exposing a state machine named `OverTimer` per the contract in `lib/core/rive_contract.dart`.
 2. Drop it under `assets/rive/`.
 3. Add one `TimerSpec` entry in `lib/data/repositories/bundled_timer_catalog_repository.dart`.
 

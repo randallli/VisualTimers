@@ -196,7 +196,7 @@ runApp(VisualTimerApp(
 
 ## Rive state-machine contract
 
-All `.riv` files in the catalog **must** expose a state machine named `"Timer"` and a default ViewModel (marked **Exported** in the Rive editor) whose properties drive that state machine. The template is the load-bearing interface — every timer is authored to it; Flutter code drives it via Data Binding; tests verify it.
+All `.riv` files in the catalog **must** expose a state machine named `"OverTimer"` and a default ViewModel (marked **Exported** in the Rive editor) whose properties drive that state machine. The template is the load-bearing interface — every timer is authored to it; Flutter code drives it via Data Binding; tests verify it.
 
 > **Editor requirement:** the default ViewModel must be marked **Exported** so `DataBind.auto()` can instantiate it at load time. A `.riv` lacking an exported default VM will throw `RiveDataBindException` — this is a hard authoring requirement, surfaced by the Chunk 8 integration tests.
 
@@ -236,7 +236,7 @@ All five values live on the default ViewModel. State-machine listeners on each p
 Constants live in `lib/core/rive_contract.dart`. Constant *names* keep the `kInput*` / `kTrigger*` form for diff continuity; the *values* are the property paths on the default ViewModel:
 
 ```dart
-const kStateMachineName = 'Timer';
+const kStateMachineName = 'OverTimer';
 const kInputProgress    = 'progress';
 const kInputOvertime    = 'overtime';
 const kInputPaused      = 'paused';

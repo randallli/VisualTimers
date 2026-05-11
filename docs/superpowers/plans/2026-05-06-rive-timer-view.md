@@ -133,14 +133,14 @@ sequenceDiagram
     participant Loader as FileLoader.fromAsset
     participant VMI as ViewModelInstance
     participant Ctrl as _DefaultRiveTimerController
-    participant SM as Rive State Machine "Timer"
+    participant SM as Rive State Machine "OverTimer"
 
     Note over View: initState — controllerFactory is null
     View->>Loader: FileLoader.fromAsset(path, Factory.flutter)
     View->>Bloc: sideEffects.listen(_onSideEffect)
 
     Note over View,Builder: build()
-    View->>Builder: RiveWidgetBuilder(<br/>fileLoader, StateMachineNamed("Timer"),<br/>DataBind.auto())
+    View->>Builder: RiveWidgetBuilder(<br/>fileLoader, StateMachineNamed("OverTimer"),<br/>DataBind.auto())
 
     Bloc-->>View: state = Running(elapsedMs=30000, isPaused=false)
     View->>View: _apply() — _controller still null, no-op
