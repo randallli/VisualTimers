@@ -1,5 +1,8 @@
-import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rive/rive.dart' as rive;
+import 'package:visual_timer/core/rive_contract.dart';
+import 'package:visual_timer/core/rive_contract_check.dart';
 
 void main() {
   setUpAll(() {
@@ -14,23 +17,72 @@ void main() {
     ];
 
     for (final assetPath in assetPaths) {
-      test('$assetPath is non-zero bytes (authored in Rive editor)',
-          () async {
-        final bytes = await rootBundle.load(assetPath);
+      testWidgets(
+        '$assetPath loads and honors OverTimer contract',
+        (tester) async {
+          rive.RiveLoaded? loadedState;
+          rive.RiveFailed? failedState;
 
-        // Asset must be non-zero bytes. The full contract validation
-        // (state machine name, inputs, ViewModel export) is verified by
-        // the RiveTimerView at runtime when it loads and binds the file.
-        // This test gates on the binary artifact existing and being valid.
-        expect(
-          bytes.lengthInBytes,
-          greaterThan(0),
-          reason:
-              '$assetPath is a zero-byte placeholder; author in Rive editor first. '
-              'See assets/rive/README.md for step-by-step authoring instructions. '
-              'The Timer state machine contract is defined in lib/core/rive_contract.dart.',
-        );
-      });
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: rive.RiveWidgetBuilder(
+                  fileLoader: rive.FileLoader.fromAsset(
+                    assetPath,
+                    riveFactory: rive.Factory.flutter,
+                  ),
+                  stateMachineSelector:
+                      const rive.StateMachineNamed(kStateMachineName),
+                  dataBind: rive.DataBind.auto(),
+                  builder: (context, state) {
+                    if (state is rive.RiveLoaded) {
+                      loadedState = state;
+                    } else if (state is rive.RiveFailed) {
+                      failedState = state;
+                    }
+                    return switch (state) {
+                      rive.RiveLoaded() => const SizedBox(),
+                      rive.RiveLoading() => const SizedBox(),
+                      rive.RiveFailed() => const SizedBox(),
+                    };
+                  },
+                  onLoaded: (_) {},
+                ),
+              ),
+            ),
+          );
+
+          // Pump until loaded or failed (with timeout)
+          for (int i = 0; i < 50 && loadedState == null && failedState == null; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+
+          // If load failed, the state machine or file doesn't exist
+          expect(
+            failedState,
+            isNull,
+            reason:
+                '$assetPath: failed to load or state machine "$kStateMachineName" not found',
+          );
+
+          expect(
+            loadedState,
+            isNotNull,
+            reason: '$assetPath: failed to load',
+          );
+
+          // Check contract
+          final probe = ViewModelInstanceProbe(loadedState!.viewModelInstance!);
+          final missing = missingContractMembers(probe);
+
+          expect(
+            missing,
+            isEmpty,
+            reason:
+                '$assetPath: ViewModel is missing ${missing.join(', ')} — see assets/rive/README.md',
+          );
+        },
+      );
     }
   });
 }

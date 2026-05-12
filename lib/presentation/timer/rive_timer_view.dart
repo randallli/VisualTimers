@@ -1,11 +1,14 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:rive/rive.dart' as rive;
 
 import '../../core/rive_contract.dart';
+import '../../core/rive_contract_check.dart';
+import '../../domain/timer/rive_failure_report.dart';
 import '../../domain/timer/timer_side_effect.dart';
 import '../../domain/timer/timer_state.dart';
+import 'rive_failure_detail_screen.dart';
 import 'rive_timer_controller.dart';
 
 typedef RiveTimerControllerFactory = RiveTimerController Function();
@@ -28,6 +31,8 @@ class RiveTimerView extends StatefulWidget {
     required this.assetPath,
     this.artboard,
     this.controllerFactory,
+    this.simulateRiveFailedForTest = false,
+    this.probeForTest,
   });
 
   final TimerState state;
@@ -37,6 +42,14 @@ class RiveTimerView extends StatefulWidget {
 
   /// Test-only seam. When null, builds a real Rive view.
   final RiveTimerControllerFactory? controllerFactory;
+
+  /// Test-only seam: when true, simulate RiveFailed state (show error SnackBar + icon).
+  @visibleForTesting
+  final bool simulateRiveFailedForTest;
+
+  /// Test-only seam: when non-null, use this probe to check contract instead of real load.
+  @visibleForTesting
+  final RiveContractProbe? probeForTest;
 
   @override
   State<RiveTimerView> createState() => _RiveTimerViewState();
@@ -63,6 +76,11 @@ class _RiveTimerViewState extends State<RiveTimerView> {
     if (widget.controllerFactory != null) {
       _controller = widget.controllerFactory!();
       _apply();
+    } else if (widget.probeForTest != null) {
+      // Test seam: use provided probe to check contract
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkContractWithProbe(widget.probeForTest!);
+      });
     } else {
       _fileLoader = rive.FileLoader.fromAsset(
         widget.assetPath,
@@ -138,7 +156,18 @@ class _RiveTimerViewState extends State<RiveTimerView> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.controllerFactory != null) {
+    if (widget.simulateRiveFailedForTest) {
+      // Test seam: simulate load failure
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _showFailureSnackBar(RiveLoadFailed(widget.assetPath));
+      });
+      return const SizedBox.expand(
+        child: Center(
+          child: Icon(Icons.broken_image, size: 48),
+        ),
+      );
+    }
+    if (widget.controllerFactory != null || widget.probeForTest != null) {
       // Test mode — controller is wired in initState; render a placeholder.
       return const SizedBox.expand();
     }
@@ -154,21 +183,87 @@ class _RiveTimerViewState extends State<RiveTimerView> {
         rive.RiveLoaded(:final controller) =>
           rive.RiveWidget(controller: controller),
         rive.RiveLoading() => const SizedBox.expand(),
-        rive.RiveFailed() => const SizedBox.expand(),
+        rive.RiveFailed() => _buildFailedPlaceholder(context),
       },
+    );
+  }
+
+  Widget _buildFailedPlaceholder(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _showFailureSnackBar(RiveLoadFailed(widget.assetPath));
+    });
+    return const SizedBox.expand(
+      child: Center(
+        child: Icon(Icons.broken_image, size: 48),
+      ),
     );
   }
 
   void _onLoaded(rive.RiveLoaded loaded) {
     // viewModelInstance is non-null when dataBind is supplied to the builder;
     // RiveWidgetBuilder threw RiveDataBindException on load if not.
-    _controller = _DefaultRiveTimerController(loaded.viewModelInstance!);
+    final vmi = loaded.viewModelInstance!;
+    final probe = ViewModelInstanceProbe(vmi);
+    final missing = missingContractMembers(probe);
+
+    _controller = _DefaultRiveTimerController(vmi);
+
+    if (missing.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _showFailureSnackBar(
+          RiveContractViolation(widget.assetPath, missing),
+        );
+      });
+      debugPrint(
+        'RiveTimerView: ${widget.assetPath} missing contract members: $missing',
+      );
+    }
+
     // Replay current state into the freshly-bound properties.
     // Note on ordering: if the latched state is Idle and a finish was
     // latched during async load, _apply() fires `reset` first (initial Idle
     // visit), then replays `finish`. The state machine briefly visits
     // prestart_idle before finish — acceptable for v1.
     _apply();
+  }
+
+  void _checkContractWithProbe(RiveContractProbe probe) {
+    final missing = missingContractMembers(probe);
+    if (missing.isNotEmpty) {
+      _showFailureSnackBar(
+        RiveContractViolation(widget.assetPath, missing),
+      );
+    }
+  }
+
+  void _showFailureSnackBar(RiveFailureReport report) {
+    final summary = switch (report) {
+      RiveLoadFailed(:final assetPath) => 'Failed to load timer animation: $assetPath',
+      RiveContractViolation(:final assetPath, :final missingMembers) =>
+        'Timer animation contract violation: $assetPath is missing ${missingMembers.join(', ')}. See assets/rive/README.md.',
+    };
+
+    debugPrint('RiveTimerView: $summary');
+
+    try {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(summary),
+          action: SnackBarAction(
+            label: 'Details',
+            onPressed: () {
+              Navigator.maybeOf(context)?.push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => RiveFailureDetailScreen(report: report),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    } catch (e) {
+      // Silently fail if context is not available (e.g., in gallery with no Scaffold ancestor)
+    }
   }
 }
 
