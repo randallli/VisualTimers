@@ -10,8 +10,6 @@
 
 **Source spec:** `docs/superpowers/specs/2026-05-12-web-deployment-design.md` (issue #52).
 
-**Branch:** `kyoto-2`.
-
 ---
 
 ## Note on TDD
@@ -66,12 +64,12 @@ The executor should flag in the PR description if any of these are missing — t
 - Create: `web/` (entire tree, via generator)
 - Modify (generator may touch): `pubspec.yaml`, `.metadata`
 
-- [ ] **Step 1: Confirm we're on branch `kyoto-2`**
+- [ ] **Step 1: Confirm we're on a feature branch, not `main`**
 
 ```bash
 git rev-parse --abbrev-ref HEAD
 ```
-Expected: `kyoto-2`
+Expected: anything other than `main`. (Per `CLAUDE.md`, branch name is the basename of the current worktree directory.)
 
 - [ ] **Step 2: Run the Flutter generator**
 
@@ -654,7 +652,7 @@ git commit -m "Add web deploy workflow for Cloudflare Pages"
 - [ ] **Step 1: Push branch**
 
 ```bash
-git push -u origin kyoto-2
+git push -u origin "$(git rev-parse --abbrev-ref HEAD)"
 ```
 
 - [ ] **Step 2: Open the PR**
