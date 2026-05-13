@@ -46,11 +46,13 @@ Where a step has automated verification (build/analyze/test), it's spelled out. 
 
 These are NOT plan tasks but the executor should confirm they're scheduled before opening the PR:
 
-1. **Cloudflare Pages project** named `overtimer` created in the Cloudflare account that owns the `overtimer.app` zone. (Empty project is fine; first deploy populates it.)
+1. **Cloudflare Pages project** named `overtimer` created in the Cloudflare account that owns the `overtimer.app` zone. (Empty project is fine; first deploy populates it.) Confirm the project's **production branch is set to `main`** — `cloudflare/pages-action@v1` uses this to decide preview vs. production routing.
 2. **GitHub repo secrets** added:
    - `CLOUDFLARE_API_TOKEN` — token scoped to "Account → Cloudflare Pages → Edit" for that account.
    - `CLOUDFLARE_ACCOUNT_ID` — visible in the Cloudflare dashboard URL.
 3. **Custom domain attachment** — happens after the first successful production deploy (Task 13). Done in the CF dashboard: Pages project → Custom domains → Add `overtimer.app`.
+
+> **Note on `cloudflare/pages-action@v1`:** Cloudflare archived this action in late 2024 in favor of `cloudflare/wrangler-action`. v1 still works at time of writing; migrating is tracked as a follow-up issue in Task 13 Step 5.
 
 The executor should flag in the PR description if any of these are missing — the workflow's preview deploys will still work without the custom domain, but production cutover blocks on it.
 
@@ -68,8 +70,16 @@ The executor should flag in the PR description if any of these are missing — t
 
 ```bash
 git rev-parse --abbrev-ref HEAD
+basename "$(git rev-parse --show-toplevel)"
 ```
-Expected: anything other than `main`. (Per `CLAUDE.md`, branch name is the basename of the current worktree directory.)
+Expected: current branch is not `main`, and per `CLAUDE.md` the branch name matches the worktree directory basename (incrementing the trailing number if a same-named branch already exists locally or on `origin`). If not, create the correctly-named branch before proceeding.
+
+Also verify `build/` is gitignored so the Flutter web output won't get committed:
+
+```bash
+grep -E '^/?build/?$' .gitignore
+```
+Expected: at least one match. (If empty, add `build/` to `.gitignore` in this commit.)
 
 - [ ] **Step 2: Run the Flutter generator**
 
@@ -96,10 +106,10 @@ Expected: all green. (If analyze flags anything in the generated `web/index.html
 
 - [ ] **Step 5: Commit the unmodified generated tree**
 
-Commit the generator output verbatim before customizing — keeps the diff for §Task 2/3/4 readable.
+Commit the generator output verbatim before customizing — keeps the diff for §Task 2/3/4 readable. The Dart package name in `pubspec.yaml` stays `visual_timer` — renaming the package would be cross-cutting and is intentionally out of scope; only user-visible strings (title, manifest, meta) get rebranded.
 
 ```bash
-git add web/ pubspec.yaml .metadata 2>/dev/null
+git add web/ pubspec.yaml .metadata
 git status
 git commit -m "Add Flutter web platform scaffold (flutter create --platforms=web)"
 ```
@@ -109,7 +119,7 @@ git commit -m "Add Flutter web platform scaffold (flutter create --platforms=web
 **Files:**
 - Modify: `web/index.html`
 
-The generator's `index.html` says "visual_timer". Update for OverTimer and remove the hardcoded `<base href="/">` (the `--base-href=/run/` build flag will inject the right value).
+The generator's `index.html` says "visual_timer". Update the user-visible strings for OverTimer. Leave the `<base href="$FLUTTER_BASE_HREF">` placeholder intact — `flutter build web --base-href=/run/` substitutes it at build time.
 
 - [ ] **Step 1: Read the generated file**
 
@@ -235,7 +245,7 @@ sips -z 192 192 /tmp/overtimer-icon-src.png --out web/icons/Icon-192.png
 sips -z 512 512 /tmp/overtimer-icon-src.png --out web/icons/Icon-512.png
 sips -z 192 192 /tmp/overtimer-icon-src.png --out web/icons/Icon-maskable-192.png
 sips -z 512 512 /tmp/overtimer-icon-src.png --out web/icons/Icon-maskable-512.png
-sips -z 16 16 /tmp/overtimer-icon-src.png --out web/favicon.png
+sips -z 32 32 /tmp/overtimer-icon-src.png --out web/favicon.png
 ```
 
 If the maskable versions need padding/safe-zone, that's a follow-up issue — using identical art is acceptable for v1.
@@ -274,8 +284,9 @@ rm -rf /tmp/overtimer-dist
 mkdir -p /tmp/overtimer-dist
 cp -R build/web /tmp/overtimer-dist/run
 ls /tmp/overtimer-dist/run/
+du -sh build/web
 ```
-Expected: `index.html`, `main.dart.js`, `flutter.js`, `canvaskit/`, `assets/`, `manifest.json`, `favicon.png`, `icons/` all present.
+Expected: `index.html`, `main.dart.js`, `flutter.js`, `canvaskit/`, `assets/`, `manifest.json`, `favicon.png`, `icons/` all present. Total `build/web` size in the **3–8 MB** range (canvaskit accounts for ~1.5 MB of this). A size outside that range is a signal something regressed — investigate before continuing.
 
 - [ ] **Step 3: Sanity-check `index.html` has the right base href**
 
@@ -371,7 +382,6 @@ System font stack, dark/light via `prefers-color-scheme`, mobile-first. No JS.
     color-scheme: light dark;
     --fg: #111;
     --bg: #fff;
-    --accent: #111;
     --muted: #666;
 }
 
@@ -379,7 +389,6 @@ System font stack, dark/light via `prefers-color-scheme`, mobile-first. No JS.
     :root {
         --fg: #f5f5f5;
         --bg: #0a0a0a;
-        --accent: #f5f5f5;
         --muted: #888;
     }
 }
@@ -432,8 +441,8 @@ h1 {
 .launch {
     display: inline-block;
     padding: 0.875rem 1.75rem;
-    border: 2px solid var(--accent);
-    color: var(--accent);
+    border: 2px solid var(--fg);
+    color: var(--fg);
     text-decoration: none;
     font-weight: 600;
     border-radius: 999px;
@@ -500,26 +509,15 @@ git commit -m "Add robots.txt disallowing /run/"
 
 - [ ] **Step 1: Generate the favicon from the same icon source as Task 4**
 
-`sips` doesn't write `.ico` directly. Two options:
+`sips` doesn't write `.ico` directly. Use ImageMagick:
 
-**Option A (preferred — uses ImageMagick if available):**
 ```bash
-which convert
-```
-If found:
-```bash
+which convert || brew install imagemagick
 SRC="ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png"
 convert "$SRC" -define icon:auto-resize=64,32,16 web_landing/favicon.ico
 ```
 
-**Option B (fallback — use a PNG renamed `.ico`, which most browsers accept):**
-```bash
-SRC="ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png"
-sips -z 32 32 "$SRC" --out /tmp/favicon-32.png
-cp /tmp/favicon-32.png web_landing/favicon.ico
-```
-
-Option B is fine for v1 — a real multi-size ICO is a follow-up in the favicon issue.
+A PNG renamed to `.ico` would render in most browsers but Safari has been known to reject it — a real multi-size ICO avoids that hazard. Refining the icon set (Apple touch icon, SVG mask, etc.) is the follow-up favicon issue.
 
 - [ ] **Step 2: Verify the file is non-empty**
 
@@ -597,6 +595,9 @@ concurrency:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Don't run on PRs from forks — secrets aren't exposed there and the deploy would fail anyway.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
       deployments: write
@@ -665,7 +666,9 @@ PR body should include:
 - The manual verification checklist from spec §6, as a markdown task list
 - Note: requires `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` secrets and the `overtimer` Pages project to exist (prerequisites listed in plan).
 
-Use `gh pr create` (the MCP `create_pull_request` 404'd on the initial brainstorm; use `gh` as the documented fallback).
+Prefer `mcp__plugin_github_github__create_pull_request` per `CLAUDE.md`. If it fails as it did during the initial brainstorm, fall back to `gh pr create`.
+
+Subsequent steps in this task and Task 13 also use `gh` for run-watching and merge — those are kept on `gh` because no MCP equivalent exists for `gh run watch` (live workflow streaming).
 
 - [ ] **Step 3: Wait for the workflow run, capture the preview URL**
 
@@ -716,20 +719,25 @@ In the Cloudflare dashboard:
 - [ ] **Step 4: Smoke-test on the real domain**
 
 In a browser:
-- `https://overtimer.app/` → landing page.
+- `https://overtimer.app/` → landing page; `<link rel="canonical">` URL matches.
 - `https://overtimer.app/run/` → Flutter gallery, animations, full timer flow.
-- Repeat spec §6 items 1–10 on the live URL.
+- Re-run only the spec §6 items that depend on the production origin (rather than the full list, which was already verified on preview in Task 12):
+  - §6.5 finish-sound autoplay (browser autoplay policies are origin-scoped).
+  - §6.6 persistence — `localStorage` is scoped to `overtimer.app`, distinct from `*.pages.dev`.
+  - §6.9 `robots.txt` served at the real origin.
+  - §6.10 default 404 behavior on the live domain.
 
 - [ ] **Step 5: File follow-up issues from spec §7**
 
 Use `gh issue create` for each:
 - Marketing landing page expansion
 - Open Graph image
-- Favicon set (multi-size ICO + SVG mask)
+- Favicon set (Apple touch icon, SVG mask)
 - PWA / installable web app
 - Cloudflare Web Analytics
 - Sitemap & SEO pass
 - Background-tab resume polish (only if surfaced by §6.7)
+- Migrate deploy workflow from archived `cloudflare/pages-action@v1` to `cloudflare/wrangler-action`
 
 ---
 
